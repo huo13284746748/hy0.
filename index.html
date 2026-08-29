@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>赛博迷宫：机甲核心保卫战 - CyberMaze Tank</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+    body {
+      background-color: #05070e;
+      color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+    #game-container {
+      position: relative;
+      width: 1000px;
+      height: 700px;
+      background: #080c16;
+      border: 2px solid #00f0ff33;
+      box-shadow: 0 0 30px rgba(0, 240, 255, 0.15);
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: crosshair;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .hud-box {
+      background: rgba(10, 14, 23, 0.85);
+      border: 1px solid rgba(0, 240, 255, 0.4);
+      padding: 6px 14px;
+      border-radius: 4px;
+      backdrop-filter: blur(4px);
+    }
+    .hud-title {
+      font-size: 10px;
+      color: #00f0ff;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 2px;
+    }
+    .bar-container {
+      width: 130px;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .bar-fill {
+      height: 100%;
+      transition: width 0.15s ease;
+    }
+    .hp-fill { background: linear-gradient(90deg, #00f0ff, #00a8ff); }
+    .core-fill { background: linear-gradient(90deg, #ffd700, #ff8800); }
+    .buff-fill { background: linear-gradient(90deg, #39ff14, #00f0ff); }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(5, 7, 14, 0.92);
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 20;
+    }
+    .hidden { display: none !important; }
+
+    .glow-title {
+      font-size: 36px;
+      font-weight: 900;
+      color: #00f0ff;
+      text-shadow: 0 0 20px rgba(0, 240, 255, 0.8), 0 0 40px rgba(0, 240, 255, 0.4);
+      letter-spacing: 3px;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+    .sub-title {
+      font-size: 14px;
+      color: #94a3b8;
+      margin-bottom: 28px;
+      text-align: center;
+      line-height: 1.6;
+    }
+    .btn-cyber {
+      background: linear-gradient(135deg, #00f0ff 0%, #0077ff 100%);
+      color: #050811;
+      border: none;
+      padding: 12px 38px;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      border-radius: 4px;
+      cursor: pointer;
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+      transition: all 0.2s ease;
+    }
+    .btn-cyber:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 30px rgba(0, 240, 255, 0.8);
+    }
+    .buff-badge {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(10, 14, 23, 0.9);
+      border: 1px solid #39ff14;
+      padding: 8px 20px;
+      border-radius: 20px;
+      color: #39ff14;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 1px;
+      box-shadow: 0 0 15px rgba(57, 255, 20, 0.4);
+      display: none;
+      z-index: 15;
+    }
+  </style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas" width="1000" height="700"></canvas>
+
+  <div class="hud" id="hud">
+    <div style="display: flex; gap: 10px;">
+      <div class="hud-box">
+        <div class="hud-title">装甲 (HP)</div>
+        <div class="bar-container"><div id="hp-bar" class="bar-fill hp-fill" style="width: 100%;"></div></div>
+      </div>
+      <div class="hud-box">
+        <div class="hud-title">量子核心 (Core)</div>
+        <div class="bar-container"><div id="core-bar" class="bar-fill core-fill" style="width: 100%;"></div></div>
+      </div>
+      <div class="hud-box" id="buff-hud" style="display: none;">
+        <div class="hud-title" id="buff-title">特殊武装</div>
+        <div class="bar-container"><div id="buff-bar" class="bar-fill buff-fill" style="width: 100%;"></div></div>
+      </div>
+    </div>
+    <div class="hud-box">
+      <div class="hud-title">作战阶段</div>
+      <div id="wave-display" style="font-weight: 800; color: #ff0055; font-size: 13px;">关卡 1 / 5</div>
+    </div>
+  </div>
+
+  <div class="buff-badge" id="buff-banner">武装已激活</div>
+
+  <div class="overlay" id="start-screen">
+    <div class="glow-title">CYBERMAZE : VANGUARD</div>
+    <div class="sub-title">
+      鼠标移动：引导坦克推进与炮塔瞄准 ｜ 鼠标左键：开火 ｜ 空格键：战术冲刺<br/>
+      探索迷宫拾取「灰色物资箱」激活轨道死光与追踪导弹 ｜ 守护中央量子核心
+    </div>
+    <button class="btn-cyber" id="start-btn">接入作战网络</button>
+  </div>
+
+  <div class="overlay hidden" id="game-over-screen">
+    <div class="glow-title" id="over-title" style="color: #ff0055;">信号已中断</div>
+    <div class="sub-title" id="over-desc">量子核心已被彻底摧毁</div>
+    <button class="btn-cyber" id="restart-btn">重新接入协议</button>
+  </div>
+</div>
+
+<script>
+class SoundController {
+  constructor() { this.ctx = null; }
+  init() {
+    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  playTone(freq, type, duration, vol = 0.1) {
+    if (!this.ctx) return;
+    try {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+      gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start();
+      osc.stop(this.ctx.currentTime + duration);
+    } catch (e) {}
+  }
+  shoot() { this.playTone(600, 'square', 0.1, 0.05); }
+  hit() { this.playTone(180, 'sawtooth', 0.15, 0.08); }
+  explode() { this.playTone(80, 'sawtooth', 0.35, 0.15); }
+  pickup() { this.playTone(980, 'sine', 0.35, 0.15); }
+  missile() { this.playTone(400, 'triangle', 0.25, 0.08); }
+  laserCharge() { this.playTone(300, 'sine', 1.2, 0.08); }
+  laserFire() { this.playTone(120, 'sawtooth', 0.6, 0.2); }
+  dash() { this.playTone(450, 'triangle', 0.2, 0.15); }
+}
+const sound = new SoundController();
+
+class Vec2 {
+  constructor(x = 0, y = 0) { this.x = x; this.y = y; }
+  set(x, y) { this.x = x; this.y = y; return this; }
+  add(v) { this.x += v.x; this.y += v.y; return this; }
+  sub(v) { this.x -= v.x; this.y -= v.y; return this; }
+  mult(n) { this.x *= n; this.y *= n; return this; }
+  mag() { return Math.hypot(this.x, this.y); }
+  norm() { const m = this.mag(); if (m > 0) { this.x /= m; this.y /= m; } return this; }
+  static dist(v1, v2) { return Math.hypot(v1.x - v2.x, v1.y - v2.y); }
+}
+
+// --- 加厚迷宫地图系统 ---
+class MapSystem {
+  constructor(width, height) {
+    this.width = width;
+    this.height = height;
+    this.walls = [];
+    this.initMazeWalls();
+  }
+
+  initMazeWalls() {
+    this.walls = [];
+    const wList = [
+      // 外围回廊墙体（厚度增至 32px）
+      { x: 120, y: 100, w: 32, h: 220 },
+      { x: 120, y: 380, w: 32, h: 220 },
+      { x: 848, y: 100, w: 32, h: 220 },
+      { x: 848, y: 380, w: 32, h: 220 },
+
+      // 横向阻隔迷宫墙
+      { x: 230, y: 180, w: 200, h: 32 },
+      { x: 570, y: 180, w: 200, h: 32 },
+      { x: 230, y: 488, w: 200, h: 32 },
+      { x: 570, y: 488, w: 200, h: 32 },
+
+      // 核心环卫防爆堡垒
+      { x: 420, y: 280, w: 32, h: 140 },
+      { x: 548, y: 280, w: 32, h: 140 },
+      { x: 452, y: 248, w: 96, h: 32 },
+      { x: 452, y: 420, w: 96, h: 32 }
+    ];
+
+    wList.forEach(w => {
+      this.walls.push({
+        x: w.x, y: w.y, w: w.w, h: w.h,
+        hp: 200, maxHp: 200
+      });
+    });
+  }
+
+  checkWallCollision(pos, radius = 0) {
+    if (pos.x - radius < 0 || pos.x + radius > this.width ||
+        pos.y - radius < 0 || pos.y + radius > this.height) {
+      return { hit: true, type: 'boundary' };
+    }
+    for (let i = 0; i < this.walls.length; i++) {
+      const w = this.walls[i];
+      if (pos.x + radius > w.x && pos.x - radius < w.x + w.w &&
+          pos.y + radius > w.y && pos.y - radius < w.y + w.h) {
+        return { hit: true, wall: w, index: i };
+      }
+    }
+    return false;
+  }
+
+  damageWall(wall, dmg, game) {
+    wall.hp -= dmg;
+    if (wall.hp <= 0) {
+      this.walls = this.walls.filter(w => w !== wall);
+      sound.explode();
+      if (game) game.triggerShake(5, 0.2);
+    }
+  }
+
+  draw(ctx) {
+    // 绘制地板科幻网格
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1;
+    const step = 40;
+    for (let x = 0; x < this.width; x += step) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, this.height); ctx.stroke();
+    }
+    for (let y = 0; y < this.height; y += step) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(this.width, y); ctx.stroke();
+    }
+
+    // 绘制防爆掩体
+    this.walls.forEach(w => {
+      const alpha = Math.max(0.3, w.hp / w.maxHp);
+      ctx.fillStyle = `rgba(15, 23, 42, ${alpha * 0.9})`;
+      ctx.strokeStyle = `rgba(0, 240, 255, ${alpha * 0.8})`;
+      ctx.lineWidth = 2;
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+
+      // 加厚墙面装甲纹路
+      ctx.strokeStyle = `rgba(0, 240, 255, ${alpha * 0.25})`;
+      ctx.strokeRect(w.x + 4, w.y + 4, w.w - 8, w.h - 8);
+    });
+  }
+}
+
+// --- 灰色战术补给箱 ---
+class SupplyDrop {
+  constructor(x, y) {
+    this.pos = new Vec2(x, y);
+    this.size = 22;
+    this.dead = false;
+    this.pulse = 0;
+    // 随机技能类型
+    const types = ['LASER_CANNON', 'HOMING_MISSILES', 'EMP_BLAST'];
+    this.type = types[Math.floor(Math.random() * types.length)];
+  }
+
+  draw(ctx) {
+    this.pulse += 0.05;
+    const scale = Math.sin(this.pulse) * 0.1 + 1.0;
+
+    ctx.save();
+    ctx.translate(this.pos.x, this.pos.y);
+    ctx.scale(scale, scale);
+
+    // 灰色金属外壳
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 2;
+    ctx.fillRect(-this.size / 2, -this.size / 2, this.size, this.size);
+    ctx.strokeRect(-this.size / 2, -this.size / 2, this.size, this.size);
+
+    // 能量十字标志
+    ctx.fillStyle = '#00f0ff';
+    ctx.fillRect(-2, -this.size / 3, 4, (this.size * 2) / 3);
+    ctx.fillRect(-this.size / 3, -2, (this.size * 2) / 3, 4);
+
+    ctx.restore();
+  }
+}
+
+// --- 弹道系统（常规弹 / 追踪导弹） ---
+class Bullet {
+  constructor(x, y, angle, options = {}) {
+    this.pos = new Vec2(x, y);
+    this.speed = options.speed || 480;
+    this.vel = new Vec2(Math.cos(angle) * this.speed, Math.sin(angle) * this.speed);
+    this.damage = options.damage || 25;
+    this.isEnemy = options.isEnemy || false;
+    this.isHoming = options.isHoming || false;
+    this.color = options.color || (this.isEnemy ? '#ff0055' : '#00f0ff');
+    this.radius = options.radius || 4;
+    this.dead = false;
+  }
+
+  update(dt, map, game, enemies) {
+    // 追踪弹制导逻辑
+    if (this.isHoming && enemies && enemies.length > 0) {
+      let closest = null;
+      let minD = Infinity;
+      enemies.forEach(e => {
+        const d = Vec2.dist(this.pos, e.pos);
+        if (d < minD) { minD = d; closest = e; }
+      });
+      if (closest) {
+        const desired = new Vec2(closest.pos.x - this.pos.x, closest.pos.y - this.pos.y).norm().mult(this.speed);
+        this.vel.x += (desired.x - this.vel.x) * dt * 6;
+        this.vel.y += (desired.y - this.vel.y) * dt * 6;
+      }
+    }
+
+    this.pos.x += this.vel.x * dt;
+    this.pos.y += this.vel.y * dt;
+
+    const col = map.checkWallCollision(this.pos, this.radius);
+    if (col) {
+      if (col.wall) map.damageWall(col.wall, this.damage, game);
+      this.dead = true;
+    }
+  }
+
+  draw(ctx) {
+    ctx.save();
+    ctx.fillStyle = this.color;
+    ctx.shadowColor = this.color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(this.pos.x, this.pos.y, this.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// --- 粒子系统 ---
+class ParticleSystem {
+  constructor() { this.particles = []; }
+  spawn(x, y, color = '#00f0ff', count = 12) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = Math.random() * 120 + 40;
+      this.particles.push({
+        pos: new Vec2(x, y),
+        vel: new Vec2(Math.cos(angle) * spd, Math.sin(angle) * spd),
+        color,
+        life: 1.0,
+        decay: Math.random() * 1.5 + 1.2
+      });
+    }
+  }
+  update(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.pos.add(new Vec2(p.vel.x * dt, p.vel.y * dt));
+      p.life -= p.decay * dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+  }
+  draw(ctx) {
+    ctx.save();
+    this.particles.forEach(p => {
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.pos.x - 2, p.pos.y - 2, 4, 4);
+    });
+    ctx.restore();
+  }
+}
+
+// --- 玩家战车（鼠标引导推进 + 强力技能） ---
+class PlayerTank {
+  constructor(x, y) {
+    this.pos = new Vec2(x, y);
+    this.hp = 100;
+    this.maxHp = 100;
+    this.speed = 190;
+    this.turretAngle = 0;
+    this.bodyAngle = 0;
+    this.shootTimer = 0;
+    this.fireRate = 0.2;
+    this.bulletDamage = 35;
+    this.radius = 18;
+
+    this.isDashing = false;
+    this.dashTimer = 0;
+    this.dashDuration = 0.15;
+    this.dashCooldown = 1.2;
+    this.dashCooldownTimer = 0;
+    this.ghosts = [];
+
+    // 强化技能状态（由灰色礼包赋予）
+    this.buffType = null;
+    this.buffTimer = 0;
+    this.buffMaxDuration = 10;
+  }
+
+  applyBuff(type) {
+    this.buffType = type;
+    this.buffTimer = this.buffMaxDuration;
+    sound.pickup();
+
+    const banner = document.getElementById('buff-banner');
+    const buffHud = document.getElementById('buff-hud');
+    const buffTitle = document.getElementById('buff-title');
+
+    const names = {
+      'LASER_CANNON': '⚡ 极光歼灭加农炮 ⚡',
+      'HOMING_MISSILES': '🚀 蜂巢追踪飞弹群 🚀',
+      'EMP_BLAST': '💥 战术核爆脉冲 💥'
+    };
+
+    buffHud.style.display = 'block';
+    buffTitle.innerText = names[type] || '强力武装';
+    banner.innerText = `已获取技能：${names[type]}`;
+    banner.style.display = 'block';
+    setTimeout(() => { banner.style.display = 'none'; }, 2200);
+  }
+
+  update(dt, input, map, bullets, game, enemies) {
+    if (this.dashCooldownTimer > 0) this.dashCooldownTimer -= dt;
+
+    // 武装 Buff 衰减
+    if (this.buffTimer > 0) {
+      this.buffTimer -= dt;
+      document.getElementById('buff-bar').style.width = `${(this.buffTimer / this.buffMaxDuration) * 100}%`;
+      if (this.buffTimer <= 0) {
+        this.buffType = null;
+        document.getElementById('buff-hud').style.display = 'none';
+      }
+    }
+
+    // --- 鼠标引导移动系统 ---
+    const toMouse = new Vec2(input.mouse.x - this.pos.x, input.mouse.y - this.pos.y);
+    const distToMouse = toMouse.mag();
+
+    // 炮塔始终精准指向鼠标
+    this.turretAngle = Math.atan2(toMouse.y, toMouse.x);
+
+    // 鼠标距离大于 20px 时平滑向鼠标推进
+    if (distToMouse > 25) {
+      toMouse.norm();
+      const nextPos = new Vec2(this.pos.x + toMouse.x * this.speed * dt, this.pos.y + toMouse.y * this.speed * dt);
+      if (!map.checkWallCollision(nextPos, this.radius)) {
+        this.pos = nextPos;
+        this.bodyAngle = Math.atan2(toMouse.y, toMouse.x);
+      }
+    }
+
+    // 冲刺
+    if ((input.keys[' '] || input.keys['Space']) && this.dashCooldownTimer <= 0 && !this.isDashing) {
+      this.isDashing = true;
+      this.dashTimer = this.dashDuration;
+      this.dashCooldownTimer = this.dashCooldown;
+      sound.dash();
+      game.triggerShake(4, 0.15);
+    }
+
+    if (this.isDashing) {
+      this.dashTimer -= dt;
+      const curSpeed = this.speed * 3.5;
+      const dDir = new Vec2(Math.cos(this.turretAngle), Math.sin(this.turretAngle));
+      const nextPos = new Vec2(this.pos.x + dDir.x * curSpeed * dt, this.pos.y + dDir.y * curSpeed * dt);
+      if (!map.checkWallCollision(nextPos, this.radius)) this.pos = nextPos;
+
+      this.ghosts.push({ pos: new Vec2(this.pos.x, this.pos.y), bodyAngle: this.bodyAngle, turretAngle: this.turretAngle, alpha: 0.6 });
+      if (this.dashTimer <= 0) this.isDashing = false;
+    }
+
+    for (let i = this.ghosts.length - 1; i >= 0; i--) {
+      this.ghosts[i].alpha -= dt * 3.5;
+      if (this.ghosts[i].alpha <= 0) this.ghosts.splice(i, 1);
+    }
+
+    // 射击逻辑
+    this.shootTimer -= dt;
+    if (input.mouse.down && this.shootTimer <= 0) {
+      this.fire(bullets, game, enemies);
+    }
+  }
+
+  fire(bullets, game, enemies) {
+    if (this.buffType === 'LASER_CANNON') {
+      // 轨道高能激光加农
+      sound.laserFire();
+      game.triggerShake(6, 0.12);
+      for (let i = -1; i <= 1; i++) {
+        bullets.push(new Bullet(
+          this.pos.x + Math.cos(this.turretAngle + i * 0.1) * 25,
+          this.pos.y + Math.sin(this.turretAngle + i * 0.1) * 25,
+          this.turretAngle + i * 0.1,
+          { speed: 750, damage: 85, color: '#39ff14', radius: 6 }
+        ));
+      }
+      this.shootTimer = 0.12;
+    } else if (this.buffType === 'HOMING_MISSILES') {
+      // 追踪飞弹群
+      sound.missile();
+      for (let a = -0.4; a <= 0.4; a += 0.2) {
+        bullets.push(new Bullet(
+          this.pos.x, this.pos.y, this.turretAngle + a,
+          { speed: 380, damage: 60, isHoming: true, color: '#ff00ff', radius: 5 }
+        ));
+      }
+      this.shootTimer = 0.28;
+    } else if (this.buffType === 'EMP_BLAST') {
+      // 全屏 EMP 震波
+      sound.explode();
+      game.triggerShake(18, 0.4);
+      enemies.forEach(e => {
+        e.hp -= 300;
+        game.particles.spawn(e.pos.x, e.pos.y, '#00f0ff', 20);
+      });
+      this.buffType = null;
+      document.getElementById('buff-hud').style.display = 'none';
+      this.shootTimer = 0.5;
+    } else {
+      // 常规火控
+      sound.shoot();
+      bullets.push(new Bullet(
+        this.pos.x + Math.cos(this.turretAngle) * 22,
+        this.pos.y + Math.sin(this.turretAngle) * 22,
+        this.turretAngle,
+        { damage: this.bulletDamage, speed: 500 }
+      ));
+      this.shootTimer = this.fireRate;
+    }
+  }
+
+  draw(ctx) {
+    this.ghosts.forEach(g => {
+      ctx.save();
+      ctx.translate(g.pos.x, g.pos.y);
+      ctx.globalAlpha = g.alpha;
+      ctx.rotate(g.bodyAngle);
+      ctx.fillStyle = '#00f0ff';
+      ctx.fillRect(-16, -14, 32, 28);
+      ctx.restore();
+    });
+
+    ctx.save();
+    ctx.translate(this.pos.x, this.pos.y);
+
+    // 强化发光护盾
+    if (this.buffType) {
+      ctx.strokeStyle = '#39ff14';
+      ctx.lineWidth = 2;
+      ctx.shadowColor = '#39ff14';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 底盘
+    ctx.rotate(this.bodyAngle);
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = this.buffType ? '#39ff14' : '#00f0ff';
+    ctx.lineWidth = 2;
+    ctx.fillRect(-16, -14, 32, 28);
+    ctx.strokeRect(-16, -14, 32, 28);
+
+    // 炮塔
+    ctx.rotate(this.turretAngle - this.bodyAngle);
+    ctx.fillStyle = this.buffType ? '#39ff14' : '#00f0ff';
+    ctx.fillRect(0, -4, 24, 8);
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+// --- 丰富类型的敌军战车 ---
+class EnemyTank {
+  constructor(x, y, type = 'scout') {
+    this.pos = new Vec2(x, y);
+    this.type = type; // scout, heavy, sniper, boss
+    this.radius = type === 'boss' ? 42 : (type === 'heavy' ? 22 : (type === 'sniper' ? 18 : 15));
+    this.hp = type === 'boss' ? 1500 : (type === 'heavy' ? 160 : (type === 'sniper' ? 70 : 45));
+    this.maxHp = this.hp;
+    this.speed = type === 'scout' ? 130 : (type === 'sniper' ? 80 : (type === 'boss' ? 40 : 65));
+    this.shootTimer = Math.random() * 2;
+    this.dead = false;
+
+    this.bodyAngle = 0;
+    this.turretAngle = 0;
+
+    // Boss 专用
+    this.bossPhase = 1;
+    this.laserState = 'IDLE';
+    this.laserTimer = 0;
+    this.laserAngle = 0;
+  }
+
+  update(dt, targetPos, map, bullets, player, core, particles, game) {
+    const toTarget = new Vec2(targetPos.x - this.pos.x, targetPos.y - this.pos.y);
+    const dist = toTarget.mag();
+    toTarget.norm();
+
+    this.turretAngle = Math.atan2(targetPos.y - this.pos.y, targetPos.x - this.pos.x);
+
+    // 狙击手会保持安全距离
+    const stopDist = this.type === 'sniper' ? 320 : (this.type === 'boss' ? 200 : 80);
+
+    if (dist > stopDist && this.laserState !== 'FIRING') {
+      const nextPos = new Vec2(this.pos.x + toTarget.x * this.speed * dt, this.pos.y + toTarget.y * this.speed * dt);
+      if (!map.checkWallCollision(nextPos, this.radius)) {
+        this.pos = nextPos;
+        this.bodyAngle = Math.atan2(toTarget.y, toTarget.x);
+      }
+    }
+
+    // Boss 阶段更新
+    if (this.type === 'boss') {
+      const hpP = this.hp / this.maxHp;
+      this.bossPhase = hpP > 0.6 ? 1 : (hpP > 0.3 ? 2 : 3);
+
+      if (this.bossPhase === 3) {
+        this.laserTimer -= dt;
+        if (this.laserState === 'IDLE' && this.laserTimer <= 0) {
+          this.laserState = 'CHARGING';
+          this.laserTimer = 1.4;
+          this.laserAngle = this.turretAngle;
+          sound.laserCharge();
+        } else if (this.laserState === 'CHARGING' && this.laserTimer <= 0) {
+          this.laserState = 'FIRING';
+          this.laserTimer = 1.2;
+          sound.laserFire();
+          game.triggerShake(12, 0.3);
+        } else if (this.laserState === 'FIRING') {
+          this.laserAngle += 0.3 * dt;
+          game.triggerShake(3, 0.05);
+          if (this.laserTimer <= 0) {
+            this.laserState = 'IDLE';
+            this.laserTimer = 3.5;
+          }
+        }
+      }
+    }
+
+    // 射击
+    this.shootTimer -= dt;
+    if (this.shootTimer <= 0) {
+      if (this.type === 'sniper') {
+        bullets.push(new Bullet(this.pos.x, this.pos.y, this.turretAngle, { speed: 580, damage: 35, color: '#e11d48', radius: 5, isEnemy: true }));
+        this.shootTimer = 2.8;
+      } else if (this.type === 'heavy') {
+        bullets.push(new Bullet(this.pos.x, this.pos.y, this.turretAngle - 0.1, { speed: 280, damage: 16, color: '#a855f7', isEnemy: true }));
+        bullets.push(new Bullet(this.pos.x, this.pos.y, this.turretAngle + 0.1, { speed: 280, damage: 16, color: '#a855f7', isEnemy: true }));
+        this.shootTimer = 2.0;
+      } else if (this.type === 'boss') {
+        if (this.bossPhase === 1) {
+          for (let a = -0.3; a <= 0.3; a += 0.3) {
+            bullets.push(new Bullet(this.pos.x, this.pos.y, this.turretAngle + a, { speed: 280, color: '#ffd700', isEnemy: true }));
+          }
+          this.shootTimer = 1.2;
+        } else {
+          for (let i = 0; i < 8; i++) {
+            bullets.push(new Bullet(this.pos.x, this.pos.y, (Math.PI * 2 / 8) * i, { speed: 240, color: '#ff0055', isEnemy: true }));
+          }
+          this.shootTimer = 1.6;
+        }
+      } else {
+        bullets.push(new Bullet(this.pos.x, this.pos.y, this.turretAngle, { speed: 260, damage: 12, isEnemy: true }));
+        this.shootTimer = 2.2;
+      }
+    }
+  }
+
+  draw(ctx) {
+    // 绘制 Boss 死光
+    if (this.type === 'boss' && this.bossPhase === 3) {
+      ctx.save();
+      const lx = this.pos.x + Math.cos(this.laserAngle) * 1200;
+      const ly = this.pos.y + Math.sin(this.laserAngle) * 1200;
+      if (this.laserState === 'CHARGING') {
+        ctx.strokeStyle = 'rgba(255, 0, 50, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath(); ctx.moveTo(this.pos.x, this.pos.y); ctx.lineTo(lx, ly); ctx.stroke();
+      } else if (this.laserState === 'FIRING') {
+        ctx.shadowColor = '#ff0033';
+        ctx.shadowBlur = 20;
+        ctx.strokeStyle = 'rgba(255, 30, 80, 0.85)';
+        ctx.lineWidth = 22;
+        ctx.beginPath(); ctx.moveTo(this.pos.x, this.pos.y); ctx.lineTo(lx, ly); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(this.pos.x, this.pos.y);
+
+    if (this.type === 'sniper') {
+      // 幽灵狙击者（三角流线型装甲）
+      ctx.save();
+      ctx.rotate(this.bodyAngle);
+      ctx.fillStyle = '#1e1b4b';
+      ctx.strokeStyle = '#e11d48';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(18, 0); ctx.lineTo(-12, -12); ctx.lineTo(-6, 0); ctx.lineTo(-12, 12);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.rotate(this.turretAngle);
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(0, -2, 26, 4);
+      ctx.restore();
+
+    } else if (this.type === 'heavy') {
+      // 重装行者（八角重铠）
+      ctx.save();
+      ctx.rotate(this.bodyAngle);
+      ctx.fillStyle = '#090d16';
+      ctx.strokeStyle = '#9333ea';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-18, -16, 36, 6);
+      ctx.strokeRect(-18, -16, 36, 6);
+      ctx.fillRect(-18, 10, 36, 6);
+      ctx.strokeRect(-18, 10, 36, 6);
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillRect(-14, -10, 28, 20);
+      ctx.strokeRect(-14, -10, 28, 20);
+      ctx.restore();
+
+      ctx.save();
+      ctx.rotate(this.turretAngle);
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(0, -6, 22, 4);
+      ctx.fillRect(0, 2, 22, 4);
+      ctx.restore();
+
+    } else if (this.type === 'boss') {
+      // 终极 Boss
+      const c = this.bossPhase === 3 ? '#ff0033' : '#ffd700';
+      ctx.save();
+      ctx.rotate(this.bodyAngle);
+      ctx.fillStyle = '#05070e';
+      ctx.strokeStyle = c;
+      ctx.lineWidth = 3;
+      ctx.fillRect(-34, -30, 68, 12);
+      ctx.strokeRect(-34, -30, 68, 12);
+      ctx.fillRect(-34, 18, 68, 12);
+      ctx.strokeRect(-34, 18, 68, 12);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-26, -18, 52, 36);
+      ctx.strokeRect(-26, -18, 52, 36);
+      ctx.restore();
+
+      ctx.save();
+      ctx.rotate(this.turretAngle);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, -8, 36, 6);
+      ctx.fillRect(0, 2, 36, 6);
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = c;
+      ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+
+    } else {
+      // 斥候蜂群
+      ctx.save();
+      ctx.rotate(this.bodyAngle);
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#ff0055';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-12, -10, 24, 4);
+      ctx.strokeRect(-12, -10, 24, 4);
+      ctx.fillRect(-12, 6, 24, 4);
+      ctx.strokeRect(-12, 6, 24, 4);
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillRect(-8, -6, 16, 12);
+      ctx.strokeRect(-8, -6, 16, 12);
+      ctx.restore();
+
+      ctx.save();
+      ctx.rotate(this.turretAngle);
+      ctx.fillStyle = '#ff0055';
+      ctx.fillRect(0, -2, 16, 4);
+      ctx.restore();
+    }
+
+    // 血条
+    if (this.hp < this.maxHp) {
+      ctx.fillStyle = 'rgba(255, 0, 0, 0.6)';
+      ctx.fillRect(-this.radius, -this.radius - 10, this.radius * 2, 4);
+      ctx.fillStyle = '#00f0ff';
+      ctx.fillRect(-this.radius, -this.radius - 10, (this.radius * 2) * (this.hp / this.maxHp), 4);
+    }
+    ctx.restore();
+  }
+}
+
+// --- 游戏主控制器 ---
+class CyberTankGame {
+  constructor() {
+    this.canvas = document.getElementById('gameCanvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.map = new MapSystem(this.canvas.width, this.canvas.height);
+    this.particles = new ParticleSystem();
+    this.player = new PlayerTank(500, 570);
+    this.core = { x: 500, y: 350, hp: 400, maxHp: 400, radius: 26 };
+
+    this.bullets = [];
+    this.enemies = [];
+    this.supplies = [];
+    this.supplyTimer = 8; // 每8秒生成战术补给
+
+    this.wave = 1;
+    this.maxWaves = 5;
+    this.state = 'START';
+
+    this.shakeIntensity = 0;
+    this.shakeDuration = 0;
+    this.shakeOffsetX = 0;
+    this.shakeOffsetY = 0;
+
+    this.input = {
+      keys: {},
+      mouse: { x: 500, y: 350, down: false }
+    };
+
+    this.lastTime = 0;
+    this.initEvents();
+  }
+
+  triggerShake(intensity = 6, duration = 0.2) {
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    this.shakeDuration = Math.max(this.shakeDuration, duration);
+  }
+
+  initEvents() {
+    window.addEventListener('keydown', e => this.input.keys[e.key] = true);
+    window.addEventListener('keyup', e => this.input.keys[e.key] = false);
+
+    this.canvas.addEventListener('mousemove', e => {
+      const rect = this.canvas.getBoundingClientRect();
+      this.input.mouse.x = e.clientX - rect.left;
+      this.input.mouse.y = e.clientY - rect.top;
+    });
+    this.canvas.addEventListener('mousedown', () => { sound.init(); this.input.mouse.down = true; });
+    window.addEventListener('mouseup', () => this.input.mouse.down = false);
+
+    document.getElementById('start-btn').addEventListener('click', () => {
+      sound.init();
+      document.getElementById('start-screen').classList.add('hidden');
+      this.state = 'PLAYING';
+      this.startWave(1);
+    });
+
+    document.getElementById('restart-btn').addEventListener('click', () => {
+      location.reload();
+    });
+  }
+
+  startWave(wave) {
+    this.wave = wave;
+    document.getElementById('wave-display').innerText = `关卡 ${wave} / ${this.maxWaves}${wave === this.maxWaves ? ' (BOSS 降临)' : ''}`;
+    this.enemies = [];
+
+    // 5 大关卡敌人阵容设计
+    if (wave === 1) {
+      this.enemies.push(new EnemyTank(180, 80, 'scout'));
+      this.enemies.push(new EnemyTank(820, 80, 'scout'));
+    } else if (wave === 2) {
+      this.enemies.push(new EnemyTank(180, 80, 'scout'));
+      this.enemies.push(new EnemyTank(500, 80, 'heavy'));
+      this.enemies.push(new EnemyTank(820, 80, 'scout'));
+    } else if (wave === 3) {
+      this.enemies.push(new EnemyTank(180, 80, 'sniper'));
+      this.enemies.push(new EnemyTank(820, 80, 'sniper'));
+      this.enemies.push(new EnemyTank(500, 80, 'heavy'));
+    } else if (wave === 4) {
+      this.enemies.push(new EnemyTank(180, 80, 'heavy'));
+      this.enemies.push(new EnemyTank(820, 80, 'heavy'));
+      this.enemies.push(new EnemyTank(300, 60, 'sniper'));
+      this.enemies.push(new EnemyTank(700, 60, 'sniper'));
+    } else if (wave === 5) {
+      this.enemies.push(new EnemyTank(500, 110, 'boss'));
+      this.enemies.push(new EnemyTank(180, 80, 'scout'));
+      this.enemies.push(new EnemyTank(820, 80, 'scout'));
+    }
+  }
+
+  spawnSupply() {
+    // 随机迷宫开阔点生成物资
+    const spawnPoints = [
+      { x: 200, y: 350 }, { x: 800, y: 350 },
+      { x: 300, y: 120 }, { x: 700, y: 120 },
+      { x: 300, y: 580 }, { x: 700, y: 580 }
+    ];
+    const pt = spawnPoints[Math.floor(Math.random() * spawnPoints.length)];
+    this.supplies.push(new SupplyDrop(pt.x, pt.y));
+  }
+
+  update(dt) {
+    if (this.shakeDuration > 0) {
+      this.shakeDuration -= dt;
+      this.shakeOffsetX = (Math.random() - 0.5) * 2 * this.shakeIntensity;
+      this.shakeOffsetY = (Math.random() - 0.5) * 2 * this.shakeIntensity;
+      if (this.shakeDuration <= 0) {
+        this.shakeIntensity = 0;
+        this.shakeOffsetX = 0;
+        this.shakeOffsetY = 0;
+      }
+    }
+
+    if (this.state !== 'PLAYING') return;
+
+    // 定期刷新补给箱
+    this.supplyTimer -= dt;
+    if (this.supplyTimer <= 0) {
+      if (this.supplies.length < 3) this.spawnSupply();
+      this.supplyTimer = 9;
+    }
+
+    this.player.update(dt, this.input, this.map, this.bullets, this, this.enemies);
+
+    // 拾取物资箱
+    this.supplies = this.supplies.filter(s => {
+      if (Vec2.dist(this.player.pos, s.pos) < this.player.radius + s.size) {
+        this.player.applyBuff(s.type);
+        this.particles.spawn(s.pos.x, s.pos.y, '#39ff14', 16);
+        return false;
+      }
+      return true;
+    });
+
+    // 更新子弹
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      b.update(dt, this.map, this, this.enemies);
+
+      if (!b.isEnemy) {
+        this.enemies.forEach(e => {
+          if (!b.dead && Vec2.dist(b.pos, e.pos) < e.radius + b.radius) {
+            e.hp -= b.damage;
+            b.dead = true;
+            this.particles.spawn(b.pos.x, b.pos.y, '#00f0ff', 6);
+            sound.hit();
+            this.triggerShake(3, 0.08);
+            if (e.hp <= 0 && !e.dead) {
+              e.dead = true;
+              this.particles.spawn(e.pos.x, e.pos.y, '#ff9900', 30);
+              sound.explode();
+              this.triggerShake(e.type === 'boss' ? 22 : 8, e.type === 'boss' ? 0.6 : 0.25);
+            }
+          }
+        });
+      } else {
+        if (!this.player.isDashing && !b.dead && Vec2.dist(b.pos, this.player.pos) < this.player.radius + b.radius) {
+          this.player.hp -= b.damage;
+          b.dead = true;
+          this.particles.spawn(b.pos.x, b.pos.y, '#ff0055', 8);
+          sound.hit();
+          this.triggerShake(6, 0.15);
+          if (this.player.hp <= 0) this.gameOver(false);
+        }
+        if (!b.dead && Vec2.dist(b.pos, this.core) < this.core.radius + b.radius) {
+          this.core.hp -= b.damage;
+          b.dead = true;
+          this.particles.spawn(b.pos.x, b.pos.y, '#ffd700', 8);
+          sound.hit();
+          this.triggerShake(5, 0.12);
+          if (this.core.hp <= 0) this.gameOver(false);
+        }
+      }
+
+      if (b.dead) this.bullets.splice(i, 1);
+    }
+
+    // 敌军与波次流转
+    this.enemies = this.enemies.filter(e => !e.dead);
+    this.enemies.forEach(e => {
+      const target = Vec2.dist(e.pos, this.player.pos) < 240 ? this.player.pos : this.core;
+      e.update(dt, target, this.map, this.bullets, this.player, this.core, this.particles, this);
+    });
+
+    if (this.player.hp <= 0 || this.core.hp <= 0) {
+      this.gameOver(false);
+    }
+
+    if (this.enemies.length === 0) {
+      if (this.wave < this.maxWaves) {
+        this.startWave(this.wave + 1);
+      } else {
+        this.gameOver(true);
+      }
+    }
+
+    this.particles.update(dt);
+
+    document.getElementById('hp-bar').style.width = `${Math.max(0, (this.player.hp / this.player.maxHp) * 100)}%`;
+    document.getElementById('core-bar').style.width = `${Math.max(0, (this.core.hp / this.core.maxHp) * 100)}%`;
+  }
+
+  gameOver(isWin) {
+    this.state = 'GAMEOVER';
+    const screen = document.getElementById('game-over-screen');
+    const title = document.getElementById('over-title');
+    const desc = document.getElementById('over-desc');
+    if (isWin) {
+      title.innerText = '迷宫防御协议：大获全胜';
+      title.style.color = '#00f0ff';
+      desc.innerText = '所有 5 轮敌对智械与终极 Boss 已全数肃清，量子核心安然无恙！';
+    } else {
+      title.innerText = '战线失守';
+      title.style.color = '#ff0055';
+      desc.innerText = '装甲损毁或中央量子核心崩溃，迷宫已遭敌军彻底侵占。';
+    }
+    screen.classList.remove('hidden');
+  }
+
+  draw() {
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+    this.ctx.save();
+    this.ctx.translate(this.shakeOffsetX, this.shakeOffsetY);
+
+    this.map.draw(this.ctx);
+
+    // 量子核心
+    this.ctx.save();
+    this.ctx.translate(this.core.x, this.core.y);
+    this.ctx.fillStyle = '#1e1b4b';
+    this.ctx.strokeStyle = '#ffd700';
+    this.ctx.lineWidth = 3;
+    this.ctx.shadowColor = '#ffd700';
+    this.ctx.shadowBlur = 15;
+    this.ctx.beginPath();
+    this.ctx.arc(0, 0, this.core.radius, 0, Math.PI * 2);
+    this.ctx.fill();
+    this.ctx.stroke();
+    this.ctx.restore();
+
+    this.supplies.forEach(s => s.draw(this.ctx));
+    this.player.draw(this.ctx);
+    this.enemies.forEach(e => e.draw(this.ctx));
+    this.bullets.forEach(b => b.draw(this.ctx));
+    this.particles.draw(this.ctx);
+
+    this.ctx.restore();
+  }
+
+  run(time = 0) {
+    const dt = Math.min((time - this.lastTime) / 1000, 0.1);
+    this.lastTime = time;
+
+    this.update(dt);
+    this.draw();
+
+    requestAnimationFrame(t => this.run(t));
+  }
+}
+
+window.onload = () => {
+  const game = new CyberTankGame();
+  game.run();
+};
+</script>
+</body>
+</html>
